@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b2c50">
+<title>Solar</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%231b2c50'/%3E%3Crect x='5' y='12' width='22' height='15' fill='%23f3b32e'/%3E%3Cpath d='M16 5v22M5 16h22' stroke='%231b2c50' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#e9eff4;--ink:#17243a;--soft:#50607a;--card:#f8fafc;--line:#cfd9e2;--mark:#c47f0a;--wash:#f3b32e;
+  --heat0:#edf1f5;--heat1:#f5b62f;--empty:#1b2c50;--empty-ink:#e6edf8;--cell:rgba(255,255,255,.11);--frame:#d3dce4;
+  --lit-ink:#2b1b00;--edge:#fff4cf;--alert:#b3261e;--focus:#d9660a}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:16px/1.45 "Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:84px}
+button{font:inherit;color:inherit}
+h2,p{margin:0}
+[hidden]{display:none!important}
+.num{font-family:"Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+main{padding:clamp(10px,1.8vw,26px) clamp(10px,2.4vw,34px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:6px 12px;margin-bottom:10px;flex-wrap:wrap}
+.head h2{font-size:17px;font-weight:600}
+.head .sub{color:var(--soft);font-size:15px}
+.step{display:flex;align-items:center;gap:4px}
+.step button,.link{border:1px solid var(--line);background:#fff;border-radius:6px;min-width:44px;min-height:44px;cursor:pointer;font-size:18px;line-height:1}
+.step h2{min-width:9.2em;text-align:center}
+.step button:disabled{opacity:.35;cursor:default}
+.link{font-size:15px;padding:0 12px}
+.warn{background:#fff3da;color:#5a3500;border:1px solid #e9b860;border-radius:8px;padding:11px 14px;margin-bottom:12px}
+
+/* the field */
+.scene{position:relative;border-radius:10px;overflow:hidden;isolation:isolate;color:var(--sky-ink);background:linear-gradient(180deg,var(--sky0,#93b4d2),var(--sky1,#dcebf4) 320px)}
+.sun{position:absolute;width:54px;height:54px;margin:-27px;border-radius:50%;background:#fff6d6;box-shadow:0 0 50px 18px rgba(255,232,160,.75);z-index:-3}
+.top{padding:14px clamp(14px,2.2vw,30px) 0}
+.when{font-size:16px;display:flex;align-items:center;gap:8px;min-height:28px;flex-wrap:wrap}
+.when b{font-weight:600}
+.figs{display:flex;gap:10px 44px;flex-wrap:wrap;align-items:flex-end;margin-top:4px}
+.big{font-size:clamp(52px,6.4vw,82px);line-height:.95;letter-spacing:-.01em}
+.big small{font-size:.42em;margin-left:.18em}
+.stat{line-height:1.2;font-size:15px}
+.stat .num{display:block;font-size:26px}
+/* the trees are drawn 1400 wide and 150 high; on wider screens everything here grows by the same amount */
+.yard{position:relative;margin-top:6px;container-type:inline-size}
+.yard>*{--u:max(1px,100cqw/1400)}
+.trees{position:absolute;left:0;top:0;width:100%;height:calc(150*var(--u));z-index:-2}
+.ground{position:absolute;left:0;right:0;top:calc(144*var(--u));bottom:0;background:linear-gradient(180deg,#dfe5ea,#f5f8fb 60px);z-index:-2}
+.dusk{position:absolute;inset:0;background:linear-gradient(180deg,transparent,#0e1a38 60px);opacity:var(--dusk,0);z-index:-1;pointer-events:none}
+.stand{padding:calc(86*var(--u)) clamp(10px,2.2vw,30px) 14px}
+.leaves{display:none}
+.scene[data-season=bare] .ground{background:linear-gradient(180deg,#b9a57c,#d5c49c 60px)}
+.scene[data-season=green] .ground{background:linear-gradient(180deg,#7f9a5e,#a9bf82 60px)}
+.scene[data-season=green] .leaves{display:block}
+
+/* every inverter has two panels on top and two below */
+.array{display:grid;gap:14px 5px;grid-template-columns:repeat(var(--per,22),minmax(0,1fr))}
+.block{display:block;padding:0;border:0;background:none;min-width:0;cursor:pointer;border-radius:3px}
+.quad{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--frame);padding:2px}
+.p{position:relative;display:block;background:var(--empty);aspect-ratio:1/1.75;overflow:hidden;--f:0%}
+.p .fill{position:absolute;inset:0;background:linear-gradient(0deg,#f0a41a,#ffd45e);clip-path:inset(calc(100% - var(--f)) 0 0 0)}
+.p .edge{position:absolute;left:0;right:0;height:2px;bottom:calc(var(--f) - 1px);background:var(--edge)}
+.p .val{position:absolute;z-index:1;text-align:center;font-size:var(--pfs,12px);line-height:1;color:var(--empty-ink);inset:auto 0 calc(var(--f) + 5px) 0}
+.p.high .val{color:var(--lit-ink);inset:calc(100% - var(--f) + 6px) 0 auto 0}
+.p::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,var(--cell) 0 1px,transparent 1px 12.5%),repeating-linear-gradient(90deg,var(--cell) 0 1px,transparent 1px 25%)}
+.p.none{background:repeating-linear-gradient(135deg,#5b6473 0 5px,#6d7685 5px 10px)}
+.p.none .fill,.p.none .edge,.p.zero .edge{display:none}
+.p.none .val{inset:calc(50% - .5em) 0 auto 0;color:#fff}
+.base{display:block;text-align:center;font-size:12px;font-weight:600;line-height:1.2;background:#bfc4c6;color:#1d2733;margin:6px 12% 0;padding:3px 0;border-radius:2px;box-shadow:inset 0 3px 0 #f4f8fb}
+.low .base::after{content:" !";color:var(--alert)}
+.block[aria-pressed=true] .quad{outline:3px solid var(--focus)}
+.read{min-height:52px;display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;font-size:16px;margin-top:10px;color:var(--ground-ink)}
+.read b{font-weight:600}
+.two{display:grid;gap:16px;margin-top:16px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+
+/* day curve */
+.curve{display:block;width:100%;touch-action:pan-y;cursor:ew-resize}
+.curve text{fill:var(--soft);font-size:13px}
+.curve .grid{stroke:var(--line);stroke-width:1}
+.curve .line{fill:none;stroke:var(--mark);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.curve .area{fill:var(--wash);opacity:.28}
+.curve .gap{fill:var(--line);opacity:.4}
+.curve .now{stroke:var(--ink);stroke-width:1}
+.curve .dot{fill:var(--mark);stroke:var(--card);stroke-width:2}
+.curve .lab{fill:var(--ink);font-size:15px;font-weight:600}
+.under{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--soft);font-size:15px;min-height:44px;margin-top:4px}
+
+/* calendar */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dow{font-size:13px;color:var(--soft);text-align:center;padding-bottom:2px}
+.d{border:0;border-radius:5px;padding:5px 6px;min-height:50px;text-align:left;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;background:var(--heat0);color:var(--ink);font-size:13px;line-height:1.15;min-width:0}
+.d b{font-size:15px;font-weight:600;text-align:right}
+.d:disabled{background:none;color:var(--soft);cursor:default}
+.d[aria-current=date]>span{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:700}
+.d[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:-1px}
+.key{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:var(--soft);flex-wrap:wrap}
+.key i{width:110px;height:10px;border-radius:3px;background:linear-gradient(90deg,var(--heat0),var(--heat1));border:1px solid var(--line)}
+
+/* time bar */
+.replay{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;gap:12px;align-items:center;padding:10px clamp(10px,2.4vw,34px);z-index:20}
+.replay button{min-height:44px;border:0;border-radius:6px;background:#14253d;color:#fff;cursor:pointer;padding:0 14px;min-width:118px}
+.replay button:disabled{opacity:.4;cursor:default}
+.replay #live{background:#fff;color:var(--ink);border:1px solid var(--line);min-width:0}
+.replay #live[aria-pressed=true]{background:#dff0e2;border-color:#5d9a69}
+.replay input{flex:1;min-width:0;height:44px;accent-color:var(--focus)}
+.replay output{min-width:76px;text-align:right;font-size:18px}
+@media (max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:520px){
+  .d{padding:4px}.d b{font-size:14px}.figs{gap:8px 26px}.card{padding:12px}
+  .replay{gap:8px}.replay button{min-width:74px;padding:0 10px}.replay output{min-width:66px;font-size:16px}
+}
+</style>
+</head>
+<body>
+<main>
+  <p class="warn" id="warn" role="status" hidden></p>
+  <section class="scene" aria-label="Your solar array">
+    <div class="sun"></div>
+    <div class="top">
+      <div class="when"><b id="when">Loading…</b><span id="state"></span></div>
+      <div class="figs">
+        <div class="big num"><span id="kw">–</span><small>kW</small></div>
+        <div class="stat"><span class="num" id="kwh">–</span><span id="kwhlab">kWh so far</span></div>
+        <div class="stat"><span class="num" id="rep">–</span><span id="replab">inverters reporting</span></div>
+      </div>
+    </div>
+    <div class="yard">
+      <svg class="trees" preserveAspectRatio="xMidYMax slice" viewBox="0 0 1400 150" aria-hidden="true"></svg>
+      <div class="ground"></div><div class="dusk"></div>
+      <div class="stand"><div class="array" id="array"></div><div class="read" id="read" aria-live="polite"></div></div>
+    </div>
+  </section>
+  <div class="two">
+    <section class="card">
+      <div class="head">
+        <div class="step"><button id="dprev" aria-label="Day before">‹</button><h2 id="dname"></h2><button id="dnext" aria-label="Day after">›</button></div>
+        <span class="sub" id="dsub"></span>
+      </div>
+      <svg class="curve" id="curve" role="img" height="340"></svg>
+      <div class="under"><span id="dnote"></span><button class="link" id="whole" hidden>Show the whole system</button></div>
+    </section>
+    <section class="card">
+      <div class="head">
+        <div class="step"><button id="mprev" aria-label="Month before">‹</button><h2 id="mname"></h2><button id="mnext" aria-label="Month after">›</button></div>
+        <span class="sub" id="msub"></span>
+      </div>
+      <div class="cal" id="cal"></div>
+      <div class="key"><span>Less</span><i></i><span>More kWh that day</span></div>
+    </section>
+  </div>
+</main>
+<div class="replay">
+  <button id="play">Play the day</button>
+  <input id="time" type="range" step="1" aria-label="Time of day">
+  <output class="num" id="clock"></output>
+  <button id="live">Now</button>
+</div>
+
+<script>
+"use strict";
+const SETTINGS = "__SETTINGS__";  // filled in by dashboard.py, from the file .env
+const COUNT = SETTINGS.inverters, FULL = SETTINGS.panelWatts;  // a panel is drawn full at FULL watts
+// the top of the graphs (divisible by three, for the lines) and the kW of a clear day
+const SYSTEM_KW = Math.ceil(COUNT * FULL * 4 / 3000) * 3, INVERTER_W = Math.round(FULL * 4 / 300) * 300, SUNNY = COUNT * INVERTER_W / 1000;
+const PER_ROW = [Math.min(COUNT, 22), 11, 8, 6, 5, 4, 3, 2, 1].filter((n, i, all) => n <= COUNT && all.indexOf(n) === i).sort((a, b) => b - a);
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k;
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const svg = (tag, at = {}, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; return e; };
+const clock = t => { const h = Math.floor(t / 60), m = t % 60; return `${(h + 11) % 12 + 1}:${String(m).padStart(2, "0")} ${h % 24 < 12 ? "AM" : "PM"}`; };
+const utc = iso => new Date(iso + "T00:00:00Z"), iso = d => d.toISOString().slice(0, 10);
+const say = (d, o) => d.toLocaleDateString("en", { timeZone: "UTC", ...o });
+const shift = (day, n) => { const d = utc(day); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const kwh = wh => { const k = wh / 1000; return k >= 99.95 ? Math.round(k).toLocaleString("en") : k.toFixed(1); };
+const get = async path => { const r = await fetch(path, { cache: "no-store" }); if (!r.ok) throw new Error(path + " " + r.status); return r.json(); };
+
+// D is the day on screen, M the month on screen. While `live` is on, the page follows the newest reading.
+let D = null, M = null, t = 0, live = true, pick = null, timer = 0, offline = false;
+const at = list => t < D.a0 || D.last == null ? null : list[Math.min(t, D.last) - D.a0];
+const isToday = () => D.date === D.today;
+
+// ---------- the panels ----------
+const blocks = Array.from({ length: COUNT }, (_, n) => {
+  const b = el("button", "block"), quad = el("span", "quad"), panels = [];
+  for (let k = 0; k < 4; k++) {
+    const p = el("span", "p num"), val = el("span", "val");
+    p.append(el("span", "fill"), el("span", "edge"), val); quad.append(p); panels.push({ p, val });
+  }
+  b.append(quad, el("span", "base num", String(n + 1).padStart(2, "0")));
+  b.onclick = () => { pick = pick === n + 1 ? null : n + 1; draw(); };
+  $("array").append(b); return { b, panels };
+});
+if (COUNT < 22) $("array").style.cssText = `max-width:${COUNT * 110}px;margin-inline:auto`;
+new ResizeObserver(() => {
+  if (D) drawScene();
+  const w = $("array").clientWidth, per = PER_ROW.find(n => n <= Math.floor(w / 56)) || PER_ROW.at(-1);
+  $("array").style.setProperty("--per", per);
+  $("array").style.setProperty("--pfs", clamp((w / per - 11) / 2 * .4, 11, 19) + "px");
+}).observe($("array"));
+
+function drawArray() {
+  const inv = new Map((D.inverters || []).map(i => [i.slot, i]));
+  const made = [...inv.values()].map(i => at(i.wh) || 0).sort((a, b) => a - b), middle = made[made.length >> 1] || 0;
+  let real = 0, average = 0;
+  blocks.forEach(({ b, panels }, n) => {
+    // the four panels' own numbers when they were recorded, otherwise their inverter's average
+    const i = inv.get(n + 1), w = i ? at(i.w) : null, own = i && i.p && at(i.p[0]) != null ? i.p.map(at) : null;
+    if (w != null) { if (own) real++; else average++; }
+    const low = !!i && middle > 300 && at(i.wh) < middle * .75;
+    panels.forEach(({ p, val }, k) => {
+      const each = w == null ? null : own ? own[k] : w / 4, f = clamp((each || 0) / FULL, 0, 1) * 100;
+      p.classList.toggle("none", each == null); p.classList.toggle("high", f > 38); p.classList.toggle("zero", f < .5);
+      p.style.setProperty("--f", f.toFixed(1) + "%"); val.textContent = each == null ? "–" : Math.round(each);
+    });
+    b.classList.toggle("low", low); b.setAttribute("aria-pressed", pick === n + 1);
+    b.setAttribute("aria-label", `Inverter ${n + 1}: ${w == null ? "no reading" : w + " watts"}${low ? ", lower than the others" : ""}`);
+    if (pick === n + 1) $("read").replaceChildren(el("b", "", `Inverter ${String(n + 1).padStart(2, "0")}${i ? ` (…${i.serial})` : ""}:`),
+      el("span", "", !i ? "nothing recorded this day." : `${w == null ? "no reading" : `${w} W, ${own ? `from panels making ${own.slice(0, 3).join(", ")} and ${own[3]} W` : `about ${Math.round(w / 4)} W for each panel`}`}. ${kwh(at(i.wh) || 0)} kWh so far.` + (low ? " It has made clearly less than the others." : "")));
+  });
+  if (pick == null) $("read").textContent = (!average ? "Each number is what that panel is making, in watts." : real ? "Each number is what that panel is making, in watts. Some show their inverter’s average, because their own numbers are missing." :
+    "Each panel shows its inverter’s average, because single panels were not recorded at this time.") + " Tap an inverter to see its own graph.";
+}
+
+// ---------- the day curve ----------
+let width = 0;
+function drawCurve() {
+  const s = $("curve"), W = width, H = 340, L = 42, R = 14, T = 24, B = 26; if (!W || !D) return;
+  const inv = pick && (D.inverters || []).find(i => i.slot === pick), series = pick ? inv ? inv.w : [] : D.w || [];
+  const top = pick ? INVERTER_W : SYSTEM_KW * 1000, x = m => L + (m - D.a0) / (D.a1 - D.a0) * (W - L - R), y = w => H - B - clamp(w / top, 0, 1.05) * (H - T - B);
+  s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.replaceChildren();
+  s.setAttribute("aria-label", `Power through ${say(utc(D.date), { month: "long", day: "numeric" })}`);
+  for (const k of [0, 1, 2, 3]) {
+    const v = top / 3 * k; s.append(svg("line", { class: "grid", x1: L, x2: W - R, y1: y(v), y2: y(v) }),
+      svg("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, pick ? v : v / 1000));
+  }
+  s.append(svg("text", { x: L - 8, y: 12, "text-anchor": "end" }, pick ? "W" : "kW"));
+  const hours = (D.a1 - D.a0) / 60, every = [1, 2, 3, 4].find(n => hours / n * 48 < W - L - R) || 6;
+  for (let h = Math.ceil(D.a0 / 60); h * 60 <= D.a1; h++) if (h % every === 0 && x(h * 60) > L + 14 && x(h * 60) < W - 18)
+    s.append(svg("text", { x: x(h * 60), y: H - 6, "text-anchor": "middle" }, `${(h + 11) % 12 + 1} ${h < 12 ? "AM" : "PM"}`));
+  // split into stretches with readings, and mark the daylight that has none
+  const runs = []; let from = null, note = false;
+  const end = D.last == null ? -1 : D.last - D.a0;
+  for (let i = 0; i <= end + 1; i++) {
+    const has = i <= end && series[i] != null;
+    if (has && from == null) from = i; if (!has && from != null) { runs.push([from, i - 1]); from = null; }
+  }
+  const stop = isToday() ? Math.min(D.now, D.set) : D.set, edges = [[null, D.rise - D.a0 - 1], ...runs, [stop - D.a0 + 1, null]];
+  for (let i = 1; i < edges.length; i++) {
+    const a = Math.max(edges[i - 1][1], D.rise - D.a0 - 1), b = Math.min(edges[i][0], stop - D.a0 + 1); if (b - a <= 11) continue;
+    const xa = x(D.a0 + a), xb = x(D.a0 + b); note = true;
+    s.append(svg("rect", { class: "gap", x: xa, y: T, width: xb - xa, height: H - B - T }));
+    if (xb - xa > 96) s.append(svg("text", { x: (xa + xb) / 2, y: (T + H - B) / 2, "text-anchor": "middle" }, "Not recorded"));
+  }
+  const pt = i => `${x(D.a0 + i).toFixed(1)},${y(series[i]).toFixed(1)}`, now = t - D.a0;
+  for (const [a, b] of runs) {
+    const line = []; for (let i = a; i <= b; i++) line.push(pt(i));
+    const n = Math.min(b, now); if (n > a) s.append(svg("path", { class: "area", d: `M${x(D.a0 + a)},${y(0)}L${line.slice(0, n - a + 1).join("L")}L${x(D.a0 + n)},${y(0)}Z` }));
+    s.append(svg("path", { class: "line", d: "M" + line.join("L") + (a === b ? "h.1" : "") }));
+  }
+  if (D.last != null) {
+    const v = series[now], right = x(t) > W - 160;
+    s.append(svg("line", { class: "now", x1: x(t), x2: x(t), y1: T - 4, y2: y(0) }));
+    if (v != null) s.append(svg("circle", { class: "dot", cx: x(t), cy: y(v), r: 6 }));
+    s.append(svg("text", { class: "lab", x: x(t) + (right ? -8 : 8), y: 14, "text-anchor": right ? "end" : "start" },
+      v == null ? `No reading at ${clock(t)}` : `${pick ? v + " W" : (v / 1000).toFixed(1) + " kW"} at ${clock(t)}`));
+  }
+  $("dnote").textContent = D.last == null ? "Nothing was recorded this day." : note ? "Grey parts were not recorded." : "";
+}
+new ResizeObserver(e => { const w = Math.floor(e[0].contentRect.width); if (w && w !== width) { width = w; drawCurve(); } }).observe($("curve"));
+const drag = e => { if (!D || D.last == null) return; const b = $("curve").getBoundingClientRect(); seek(Math.round(D.a0 + (e.clientX - b.left - 42) / (width - 56) * (D.a1 - D.a0))); };
+$("curve").onpointerdown = e => { $("curve").setPointerCapture(e.pointerId); drag(e); };
+$("curve").onpointermove = e => { if (e.buttons) drag(e); };
+
+// ---------- the calendar ----------
+function drawMonth() {
+  if (!M) return;
+  const first = utc(M.month + "-01"), best = Math.max(COUNT * 2700, ...M.wh.map(v => v || 0)), all = M.wh.reduce((a, v) => a + (v || 0), 0);
+  $("mname").textContent = say(first, { month: "long", year: "numeric" }); $("msub").textContent = all ? `${kwh(all)} kWh` : "";
+  $("mprev").disabled = !M.first || M.month <= M.first.slice(0, 7); $("mnext").disabled = M.month >= M.today.slice(0, 7);
+  const cells = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(n => el("div", "dow", n));
+  for (let i = 0; i < M.weekday; i++) cells.push(el("div"));
+  M.wh.forEach((wh, n) => {
+    const day = `${M.month}-${String(n + 1).padStart(2, "0")}`, b = el("button", "d num"); b.append(el("span", "", n + 1));
+    b.setAttribute("aria-label", say(utc(day), { month: "long", day: "numeric" }) + (wh == null ? ", nothing recorded" : `, ${kwh(wh)} kilowatt hours`));
+    if (wh == null) b.disabled = day !== M.today;
+    else { b.append(el("b", "", kwh(wh))); b.style.background = `color-mix(in oklab, var(--heat1) ${clamp(wh / best * 100, 0, 100).toFixed(0)}%, var(--heat0))`; }
+    if (day === M.today) b.setAttribute("aria-current", "date");
+    b.setAttribute("aria-pressed", !!D && D.date === day);
+    b.onclick = () => openDay(day); cells.push(b);
+  });
+  $("cal").replaceChildren(...cells);
+}
+
+// ---------- sky, sun, trees ----------
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), blend = (a, b, k) => a.map((v, i) => mix(v, b[i], k));
+const SKY = [[-.2, "#14213f", "#2f3d5e"], [0, "#546a94", "#e3ab84"], [.22, "#93b4d2", "#f1dcc0"], [1, "#86b7df", "#dcebf4"]].map(([e, a, b]) => [e, hex(a), hex(b)]);
+const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+{ // the same tree line every time
+  let s = 21; const r = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let x = Math.imul(s ^ s >>> 15, 1 | s); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+  const host = document.querySelector(".trees"), g = svg("linearGradient", { id: "brush", x1: 0, y1: 0, x2: 0, y2: 1 }), leaves = svg("g", { class: "leaves" });
+  g.append(svg("stop", { offset: 0, "stop-color": "#8a8580", "stop-opacity": 0 }), svg("stop", { offset: 1, "stop-color": "#75706b", "stop-opacity": .95 }));
+  host.append(g, svg("rect", { x: 0, y: 30, width: 1400, height: 120, fill: "url(#brush)" }));
+  for (let i = 0; i < 150; i++) {
+    const x = r() * 1400, h = 60 + r() * 85, birch = r() < .22, w = birch ? 2.6 + r() * 1.6 : 1 + r() * 1.6, lean = (r() - .5) * 10; let b = "";
+    for (let j = 0; j < 7; j++) { const k = .45 + r() * .5, d = r() < .5 ? -1 : 1, l = 8 + r() * 15; b += `M${x + lean * k},${150 - h * k}l${d * l * .55},${-l}`; }
+    const c = birch ? "#e9e6df" : ["#5d5550", "#6f6660", "#4d4845"][i % 3];
+    host.append(svg("path", { d: `M${x},150L${x + lean},${150 - h}`, stroke: c, "stroke-width": w, fill: "none" }), svg("path", { d: b, stroke: birch ? "#8a817a" : c, "stroke-width": .8, fill: "none", opacity: .8 }));
+    leaves.append(svg("ellipse", { cx: x + lean * .8, cy: 150 - h * .72, rx: 15 + r() * 12, ry: 20 + r() * 16, fill: ["#5f8148", "#6f9152", "#547441"][i % 3], opacity: .85 }));
+  }
+  host.append(leaves);
+}
+function drawScene() {
+  const scene = document.querySelector(".scene"), k = (t - D.rise) / (D.set - D.rise), month = +D.date.slice(5, 7);
+  const e = clamp(k < 0 || k > 1 ? -Math.min(1, Math.abs(k < 0 ? k : k - 1) * 9) * .2 : Math.sin(Math.PI * k), -.2, 1);
+  const w = D.last == null ? null : at(D.w), grey = w == null || e < .15 ? 0 : (1 - clamp(w / 1000 / (SUNNY * Math.pow(e, 1.2)), 0, 1)) * .65;
+  let i = 0; while (i < SKY.length - 2 && e > SKY[i + 1][0]) i++;
+  const f = (e - SKY[i][0]) / (SKY[i + 1][0] - SKY[i][0]), day = clamp(e * 3, 0, 1);
+  const [a, b] = [1, 2].map(n => blend(blend(SKY[i][n], SKY[i + 1][n], f), hex(n === 1 ? "#a3aeb9" : "#ccd3d9"), grey * day));
+  const l = lum(a), dusk = clamp(.62 - e * 2.4, 0, .72), horizon = document.querySelector(".yard").offsetTop + document.querySelector(".trees").getBoundingClientRect().height * .6, sun = document.querySelector(".sun").style;
+  scene.dataset.season = month >= 5 && month <= 9 ? "green" : month === 4 || month === 10 ? "bare" : "snow";
+  scene.style.setProperty("--sky0", `rgb(${a})`); scene.style.setProperty("--sky1", `rgb(${b})`);
+  scene.style.setProperty("--sky-ink", 1.05 / (l + .05) > (l + .05) / (lum(hex("#14223a")) + .05) ? "#fff" : "#14223a");
+  scene.style.setProperty("--dusk", dusk); scene.style.setProperty("--ground-ink", dusk > .42 ? "#fff" : "#14223a");
+  const [from, span, noon] = scene.clientWidth < 620 ? [70, 24, 100] : [50, 44, 46];
+  sun.left = from + clamp(k, -.05, 1.05) * span + "%"; sun.top = mix(horizon, noon, Math.max(e, -.2)) + "px"; sun.opacity = clamp((e + .08) * 6, 0, 1) * (1 - grey * 1.1);
+}
+
+// ---------- everything on screen ----------
+function draw() {
+  if (!D) return;
+  const empty = D.last == null, w = empty ? null : at(D.w), dark = t < D.rise || t > D.set;
+  const few = !empty && at(D.heard) < D.inverters.length, moment = !live || empty ? "" : dark ? "night" : few && t < D.rise + 90 ? "dawn" : few && t > D.set - 90 ? "dusk" : "";
+  $("when").textContent = `${say(utc(D.date), { weekday: "long", month: "long", day: "numeric" })}${empty ? "" : ", " + clock(live ? D.now : t)}`;
+  $("state").textContent = empty ? "" : live ? { night: `Night. Sunrise is around ${clock(D.rise)}.`, dawn: "Live. The inverters are waking up.", dusk: "Live. The inverters are going to sleep." }[moment] || "Live" : isToday() ? "Earlier today" : "Looking back";
+  $("kw").textContent = w == null ? "–" : (w / 1000).toFixed(1);
+  $("kwh").textContent = empty ? "–" : kwh(at(D.wh)); $("kwhlab").textContent = empty || t < D.last || isToday() ? "kWh so far" : "kWh that day";
+  $("rep").textContent = empty ? "–" : dark && at(D.heard) < COUNT / 2 ? "Asleep" : `${at(D.heard)} of ${Math.max(COUNT, D.inverters.length)}`;
+  $("replab").textContent = $("rep").textContent === "Asleep" ? "until sunrise" : "inverters reporting";
+  $("dname").textContent = pick ? `Inverter ${String(pick).padStart(2, "0")}, ${say(utc(D.date), { month: "short", day: "numeric" })}` : say(utc(D.date), { weekday: "short", month: "short", day: "numeric", year: D.date.slice(0, 4) === D.today.slice(0, 4) ? undefined : "numeric" });
+  const inv = pick && (D.inverters || []).find(i => i.slot === pick), series = pick ? inv ? inv.w : [] : D.w || [], sum = pick ? inv ? inv.wh : [0] : D.wh || [0];
+  const best = Math.max(0, ...series.filter(v => v != null));
+  $("dsub").textContent = best ? `${kwh(sum[sum.length - 1])} kWh, highest ${pick ? best + " W" : (best / 1000).toFixed(1) + " kW"} at ${clock(D.a0 + series.indexOf(best))}` : "";
+  $("dprev").disabled = !M || !M.first || D.date <= M.first; $("dnext").disabled = D.date >= D.today; $("whole").hidden = !pick;
+  $("time").min = D.a0; $("time").max = empty ? D.a0 + 1 : D.last; $("time").value = t; $("time").disabled = $("play").disabled = empty;
+  $("clock").textContent = empty ? "" : clock(live ? D.now : t); $("live").setAttribute("aria-pressed", live);
+  const old = D.age != null && D.age > 300, late = D.ecu === "ecu_offline";
+  $("warn").hidden = !(offline || live && (old || late));
+  $("warn").textContent = offline ? "The solar server can’t be reached. This page keeps trying." : old ? `No new readings for ${D.age < 7200 ? Math.round(D.age / 60) + " minutes" : Math.round(D.age / 3600) + " hours"}. The recorder may have stopped.` : "The ECU isn’t answering the server right now.";
+  drawArray(); drawCurve(); drawScene();
+}
+
+// ---------- moving through time ----------
+const DAY_SECONDS = 40;  // how long "Play the day" takes for a whole day; higher is slower
+function halt() { clearInterval(timer); timer = 0; $("play").textContent = "Play the day"; }
+function seek(m) { halt(); live = false; t = clamp(m, D.a0, D.last); draw(); }
+$("time").oninput = () => seek(+$("time").value);
+$("play").onclick = () => {
+  if (timer) { halt(); return; }
+  live = false; const begin = D.a0 + Math.max(0, D.w.findIndex(v => v != null)), from = t >= D.last - 1 ? begin : Math.max(t, begin), end = D.last, secs = Math.max(2, DAY_SECONDS * (end - from) / (D.a1 - D.a0)), start = performance.now();
+  $("play").textContent = "Pause";
+  timer = setInterval(() => { const k = clamp((performance.now() - start) / 1000 / secs, 0, 1); t = Math.round(mix(from, end, k)); if (k >= 1) halt(); draw(); }, 40);
+};
+$("whole").onclick = () => { pick = null; draw(); };
+$("live").onclick = () => { halt(); live = true; refresh(); };
+$("dprev").onclick = () => openDay(shift(D.date, -1)); $("dnext").onclick = () => openDay(shift(D.date, 1));
+const moveMonth = n => { const d = utc(M.month + "-01"); d.setUTCMonth(d.getUTCMonth() + n); loadMonth(iso(d).slice(0, 7)); };
+$("mprev").onclick = () => moveMonth(-1); $("mnext").onclick = () => moveMonth(1);
+
+let asked = 0;
+async function openDay(day) {
+  halt(); const mine = ++asked;
+  try {
+    const d = await get("/api/day?date=" + day); if (mine !== asked) return;
+    D = d; offline = false; live = false; t = D.last == null ? D.a0 : D.last;
+    if (isToday()) live = true; else if (D.peak) t = D.peak.at;
+    draw(); if (M && M.month !== day.slice(0, 7)) await loadMonth(day.slice(0, 7)); else drawMonth();
+  } catch { offline = true; draw(); }
+}
+async function loadMonth(month) { try { M = await get("/api/month" + (month ? "?month=" + month : "")); offline = false; drawMonth(); draw(); } catch { offline = true; draw(); } }
+async function refresh() {
+  if (!live) return; const mine = ++asked;
+  try {
+    const d = await get("/api/day"); if (mine !== asked || !live) return;
+    const newDay = !D || D.date !== d.date; D = d; offline = false; t = D.last == null ? D.a0 : D.last; draw();
+    if (newDay || !M || M.month === D.date.slice(0, 7)) await loadMonth(newDay || !M ? null : M.month);
+  } catch { offline = true; $("warn").hidden = false; $("warn").textContent = "The solar server can’t be reached. This page keeps trying."; draw(); }
+}
+refresh(); setInterval(refresh, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>

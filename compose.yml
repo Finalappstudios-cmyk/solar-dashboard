@@ -1,0 +1,76 @@
+services:
+  # Reads every inverter from the ECU once a minute (Modbus/TCP, read-only).
+  solar-recorder:
+    image: python:3.13-slim
+    container_name: solar-recorder
+    user: "1000:1000"
+    command: ["python", "-u", "/app/recorder.py"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./app:/app:ro
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "python", "/app/recorder.py", "health"]
+      interval: 2m
+      timeout: 20s
+      start_period: 2m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+
+  # Receives every single panel from the ECU (MQTT). It only listens to the ECU's address and never sends commands.
+  solar-panels:
+    image: python:3.13-slim
+    container_name: solar-panels
+    user: "1000:1000"
+    command: ["python", "-u", "/app/panels.py"]
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:1883:1883"
+    env_file: .env
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./app:/app:ro
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "python", "/app/panels.py", "health"]
+      interval: 5m
+      timeout: 20s
+      start_period: 1m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+
+  # The web page. It only reads the recordings.
+  solar-dashboard:
+    image: python:3.13-slim
+    container_name: solar-dashboard
+    user: "1000:1000"
+    command: ["python", "-u", "/app/dashboard.py"]
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8095:8000"
+    env_file: .env
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./app:/app:ro
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=10)"]
+      interval: 2m
+      timeout: 20s
+      start_period: 1m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
